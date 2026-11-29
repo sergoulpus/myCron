@@ -1,0 +1,23 @@
+# Local secrets and legacy migration reference
+jobs.legacy.json
+*.legacy.*
+.env
+.env.*
+!.env.example
+
+# Runtime state, locks, and logs
+data/
+logs/
+*.db
+*.db-wal
+*.db-shm
+*.lock
+*.log
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/

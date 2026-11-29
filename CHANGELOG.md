@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.0.0] - 2026-11-29
+
+### Added
+- **Clean-slate Python 3 rewrite** using 100% standard library modules (zero external `pip` dependencies).
+- **Multi-type job runners**:
+  - `url` runner with HTTP method/headers/body, `expect_status`, and automatic `user:pass@host` Basic Auth header handling.
+  - `python` runner with per-job `venv` interpreter discovery, `args`, automatic `cwd` resolution, and `env` overrides.
+  - `command` runner supporting shell command strings and argv lists.
+- **Detached parallel worker architecture**: `mycron.py tick` evaluates schedules and spawns detached `_worker` processes so the master cron script exits in `< 0.2s` and never skips minute ticks.
+- **Cross-platform per-job overlap locks** (`fcntl.flock` on POSIX, `msvcrt.locking` on Windows) preventing concurrent duplicate runs.
+- **Process-group hard timeouts**: terminates entire subprocess trees on timeout.
+- **Retries, jitter, and output assertions** (`retries`, `retry_delay_sec`, `jitter_sec`, `expect_contains`, `fail_if_contains`).
+- **SQLite WAL state & run history** (`data/mycron.db`) tracking consecutive failure streaks, durations, and daily pruning.
+- **Pluggable parallel notification sinks** (`mycron/sinks/`):
+  - Optional `discord` webhook sink with color-coded embeds, HTML-to-text output cleaning, `429` rate-limit retry, anti-spam error throttling, and automatic `recovered` notifications.
+  - Optional generic JSON `webhook` sink.
+- **Optional Dead-Man's Switch** (`heartbeat`) supporting periodic HTTP pings (e.g., Healthchecks.io / Uptime Kuma).
+- **JSONC + `.env` configuration** (`config.jsonc`) with string-safe comment stripping and `${ENV_VAR:-default}` interpolation.
+- **Interactive SSH CLI**: `tick`, `list`, `run`, `history`, `logs`, `test-target`, and `validate`.
+- **Comprehensive automated test suite** (`tests/test_mycron.py`) and complete documentation (`README.md`, `CHANGELOG.md`, `PLANNED.md`).
+
+### Removed
+- Legacy PHP 7.0 (`myCron.php`, `long.php`) and Composer/Monolog (`composer.json`, `vendor/`) implementation.
+
+## [1.0.0] - Legacy PHP Prototype
+- Initial single-cron PHP 7.0 multiplexer supporting sequential `curl` HTTP jobs via `jobs.json`.

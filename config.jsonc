@@ -1,0 +1,87 @@
+{
+    // Global scheduler settings
+    "settings": {
+        // Optional IANA timezone (e.g., "Europe/Tallinn"). Omit or null for server local time.
+        "timezone": null,
+        "default_timeout_sec": 60,
+        "log_retention_days": 90,
+        "history_retention_days": 90,
+        "max_runs_per_job": 500,
+        // Set true if you also want your hosting provider's cron email alerts on failure
+        "exit_nonzero_on_error": false
+    },
+
+    // Optional Dead-Man's Switch (e.g. Healthchecks.io or Uptime Kuma Push URL)
+    "heartbeat": {
+        "enabled": false,
+        "url": "${HEARTBEAT_URL:-}",
+        "interval_min": 5,
+        "timeout_sec": 10
+    },
+
+    // Optional parallel logging / notification targets (disabled by default).
+    // Valid events: "start", "ok", "error", "timeout", "recovered", "skipped"
+    "targets": {
+        "discord_alerts": {
+            "type": "discord",
+            "enabled": false,
+            "webhook_url": "${DISCORD_ALERTS_WEBHOOK:-}",
+            "username": "myCron Alerts",
+            "events": ["error", "timeout", "recovered", "skipped"],
+            // Re-alert at most once per 60 minutes while a job stays broken; always notifies on recovery
+            "throttle_repeat_errors_min": 60,
+            "include_output": true,
+            "max_output_chars": 800
+        },
+        "discord_live_log": {
+            "type": "discord",
+            "enabled": false,
+            "webhook_url": "${DISCORD_LOG_WEBHOOK:-}",
+            "username": "myCron Live Log",
+            "events": ["ok", "error", "timeout", "recovered", "skipped"],
+            "throttle_repeat_errors_min": 0,
+            "include_output": true,
+            "max_output_chars": 600
+        }
+    },
+
+    // Define your scheduled jobs below. Enable each job by setting "enabled": true.
+    "jobs": {
+        "example_http": {
+            "enabled": false,
+            "description": "Example HTTP endpoint check with Basic Auth and output assertions",
+            "schedule": "*/5 * * * *",
+            "url": "https://${API_USER:-user}:${API_PASS:-pass}@example.com/cron-endpoint",
+            "method": "GET",
+            "timeout_sec": 30,
+            "jitter_sec": 5,
+            "retries": 2,
+            "retry_delay_sec": 5,
+            "expect_contains": ["[DONE]"],
+            "fail_if_contains": ["Fatal error", "[ERROR]"]
+        },
+        "example_python": {
+            "enabled": false,
+            "description": "Example Python script running inside a dedicated virtualenv",
+            "schedule": "*/15 * * * *",
+            "python": "~/scripts/worker.py",
+            "venv": "~/.virtualenv/myapp",
+            "args": ["--batch", "50"],
+            // Optional "cwd" defaults to the script's own directory if omitted
+            "env": {
+                "APP_ENV": "production"
+            },
+            "timeout_sec": 300,
+            "retries": 1,
+            "retry_delay_sec": 10
+        },
+        "example_command": {
+            "enabled": false,
+            "description": "Example shell command job",
+            "schedule": "0 4 * * *",
+            "command": "echo myCron CLI OK",
+            "cwd": ".",
+            "timeout_sec": 60
+        }
+    }
+}
