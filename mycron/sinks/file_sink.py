@@ -6,6 +6,7 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Optional
 
 from .base import BaseSink, JobEvent
 
@@ -13,15 +14,27 @@ from .base import BaseSink, JobEvent
 class LocalFileSink(BaseSink):
     """Writes daily scheduler logs and per-job output logs under logs/."""
 
-    def __init__(self, logs_dir: Path) -> None:
+    def __init__(self, logs_dir: Path, tz: Optional[Any] = None) -> None:
         super().__init__("local_file")
         self.logs_dir = logs_dir
         self.jobs_dir = logs_dir / "jobs"
+        self.tz = tz
+
+    def _now(self) -> datetime:
+        return datetime.now(self.tz) if self.tz is not None else datetime.now()
+
+    def _from_ts(self, ts: float) -> datetime:
+        return (
+            datetime.fromtimestamp(ts, tz=self.tz)
+            if self.tz is not None
+            else datetime.fromtimestamp(ts)
+        )
 
     def write_scheduler_line(self, level: str, message: str) -> None:
         self.logs_dir.mkdir(parents=True, exist_ok=True)
-        day = time.strftime("%Y-%m-%d")
-        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        now = self._now()
+        day = now.strftime("%Y-%m-%d")
+        stamp = now.strftime("%Y-%m-%d %H:%M:%S")
         log_file = self.logs_dir / f"scheduler-{day}.log"
         with open(log_file, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(f"[{stamp}] [{level}] {message}\n")
@@ -42,15 +55,12 @@ class LocalFileSink(BaseSink):
         if event.event_type in ("start", "test"):
             return
 
-        day = datetime.fromtimestamp(event.finished_at or time.time()).strftime(
-            "%Y-%m-%d"
-        )
+        finished_dt = self._from_ts(event.finished_at or time.time())
+        day = finished_dt.strftime("%Y-%m-%d")
         job_log_dir = self.jobs_dir / event.job_id
         job_log_dir.mkdir(parents=True, exist_ok=True)
         job_log_file = job_log_dir / f"{day}.log"
-        stamp = datetime.fromtimestamp(event.finished_at or time.time()).strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+        stamp = finished_dt.strftime("%Y-%m-%d %H:%M:%S")
 
         header = (
             f"=== [{stamp}] status={event.event_type} trigger={event.trigger} "

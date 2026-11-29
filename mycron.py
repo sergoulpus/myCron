@@ -33,13 +33,27 @@ def _paths(config: AppConfig) -> tuple[Path, Path, Path, Path]:
     return data_dir / "mycron.db", logs_dir, locks_dir, alerts_dir
 
 
+def apply_process_timezone(config: AppConfig) -> None:
+    """Propagate configured settings.timezone to process TZ and child jobs."""
+    if not config.settings.timezone:
+        return
+    tz_name = config.settings.timezone.strip()
+    os.environ["TZ"] = tz_name
+    config.env_map.setdefault("TZ", tz_name)
+    if hasattr(time, "tzset"):
+        try:
+            time.tzset()
+        except Exception:
+            pass
+
+
 def _spawn_detached_worker(config_path: Path, job_id: str) -> None:
     cmd = [
         sys.executable,
         str(Path(__file__).resolve()),
         "--config",
         str(config_path),
-        "_worker",
+        "--internal-worker",
         job_id,
     ]
     popen_kwargs: dict = {
@@ -177,8 +191,9 @@ def _run_job_body(
 
 def cmd_tick(config: AppConfig) -> int:
     db_path, logs_dir, locks_dir, alerts_dir = _paths(config)
+    tz = config.settings.get_tzinfo()
     store = StateStore(db_path)
-    file_sink = LocalFileSink(logs_dir)
+    file_sink = LocalFileSink(logs_dir, tz=tz)
     dispatcher = SinkDispatcher(config, file_sink, store)
     hostname = socket.gethostname()
 
@@ -186,7 +201,6 @@ def cmd_tick(config: AppConfig) -> int:
     for msg in pending_alerts:
         print(msg)
 
-    tz = config.settings.get_tzinfo()
     now = datetime.now(tz) if tz is not None else datetime.now()
     now_min = now.replace(second=0, microsecond=0)
     now_min_ts = int(now_min.timestamp())
@@ -287,11 +301,12 @@ def cmd_worker(config: AppConfig, job_id: str) -> int:
     if job is None:
         return 1
     db_path, logs_dir, locks_dir, alerts_dir = _paths(config)
+    tz = config.settings.get_tzinfo()
     store = StateStore(db_path)
-    file_sink = LocalFileSink(logs_dir)
+    file_sink = LocalFileSink(logs_dir, tz=tz)
     dispatcher = SinkDispatcher(config, file_sink, store)
 
-    lock = JobLock(locks_dir, job.id)
+    lock = JobLock(locks_dir, job.id, tz=tz)
     if not lock.try_acquire():
         file_sink.write_scheduler_line(
             "WARN", f"Worker skipped job={job.id}: lock acquired by another process"
@@ -324,11 +339,12 @@ def cmd_run(
         return 2
 
     db_path, logs_dir, locks_dir, alerts_dir = _paths(config)
+    tz = config.settings.get_tzinfo()
     store = StateStore(db_path)
-    file_sink = LocalFileSink(logs_dir)
+    file_sink = LocalFileSink(logs_dir, tz=tz)
     dispatcher = SinkDispatcher(config, file_sink, store)
 
-    lock = JobLock(locks_dir, job.id)
+    lock = JobLock(locks_dir, job.id, tz=tz)
     if not lock.try_acquire():
         _, meta = probe_locked(locks_dir, job.id)
         pid_note = f" (PID {meta['pid']})" if meta and "pid" in meta else ""
@@ -597,11 +613,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path(__file__).resolve().parent / "config.jsonc",
         help="Path to config.jsonc (default: ./config.jsonc)",
     )
-    sub = parser.add_subparsers(dest="subcommand")
+    parser.add_argument(
+        "--internal-worker",
+        dest="internal_worker",
+        default=None,
+        help=argparse.SUPPRESS,
+    )
+    sub = parser.add_subparsers(
+        dest="subcommand",
+        metavar="{tick,list,run,history,logs,test-target,validate}",
+    )
 
     sub.add_parser("tick", help="Evaluate schedules and dispatch due jobs (cron mode)")
-    p_worker = sub.add_parser("_worker", help=argparse.SUPPRESS)
-    p_worker.add_argument("job_id")
 
     sub.add_parser("list", help="Show configured jobs, last status, and next run")
 
@@ -622,7 +645,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_hist.add_argument("job_id", nargs="?", default=None)
     p_hist.add_argument("-n", "--limit", type=int, default=20)
 
-    p_logs = sub.add_parser("logs", help="Tail the latest log file for a job")
+    p_logs = sub.add_parser(
+        "logs", aliases=["log"], help="Tail the latest log file for a job"
+    )
     p_logs.add_argument("job_id")
     p_logs.add_argument("-n", "--lines", type=int, default=50)
 
@@ -646,10 +671,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
 
+    apply_process_timezone(config)
+
+    if args.internal_worker:
+        return cmd_worker(config, args.internal_worker)
     if subcmd == "tick":
         return cmd_tick(config)
-    if subcmd == "_worker":
-        return cmd_worker(config, args.job_id)
     if subcmd == "list":
         return cmd_list(config)
     if subcmd == "run":
@@ -661,7 +688,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
     if subcmd == "history":
         return cmd_history(config, args.job_id, args.limit)
-    if subcmd == "logs":
+    if subcmd in ("logs", "log"):
         return cmd_logs(config, args.job_id, args.lines)
     if subcmd == "test-target":
         return cmd_test_target(config, args.target_name)

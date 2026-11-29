@@ -188,7 +188,7 @@ Discord logging is **disabled by default** and completely optional. You can run:
 ### `settings`
 | Key | Default | Description |
 | --- | --- | --- |
-| `timezone` | `null` | Optional IANA timezone (e.g., `"Europe/Tallinn"`). Uses server local time when `null`. |
+| `timezone` | `null` | Optional IANA timezone (e.g., `"Europe/Tallinn"`) or offset (`"+02:00"`). Applied to cron schedules, CLI output, all log files (including `myCronBootstrap.sh`), and child processes. Uses server local time when `null`. |
 | `default_timeout_sec` | `60` | Default timeout applied to jobs without an explicit `timeout_sec`. |
 | `log_retention_days` | `90` | Days to retain `.log` files under `logs/`. |
 | `history_retention_days` | `90` | Days to retain run rows in SQLite `job_runs`. |
@@ -245,7 +245,7 @@ Every job requires `"schedule"` (standard 5-field cron, `@daily`/`@hourly`/`@wee
 ./mycron.py list                          # Show all jobs, types, schedules, last status, locks, and next run
 ./mycron.py run <job_id> [--notify]       # Run one job interactively in foreground (even if disabled)
 ./mycron.py history [job_id] [-n 20]      # Show recent run history from SQLite
-./mycron.py logs <job_id> [-n 50]         # Tail the latest output log for a job
+./mycron.py logs <job_id> [-n 50]         # Tail the latest output log for a job (alias: log)
 ./mycron.py test-target [target_name]     # Send a test embed/payload to Discord or webhook targets
 ./mycron.py validate                      # Validate config.jsonc, .env vars, cron schedules, and paths
 ```

@@ -6,6 +6,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Set, Tuple, Union
 
@@ -140,12 +141,23 @@ class SettingsConfig:
     def get_tzinfo(self) -> Optional[Any]:
         if not self.timezone:
             return None
+        tz_str = self.timezone.strip()
+        if tz_str.upper() == "UTC":
+            return timezone.utc
+        offset_match = re.match(r"^([+-])(\d{2}):?(\d{2})$", tz_str)
+        if offset_match:
+            sign = 1 if offset_match.group(1) == "+" else -1
+            hours = int(offset_match.group(2))
+            minutes = int(offset_match.group(3))
+            if hours > 23 or minutes > 59:
+                raise ConfigError(f"Invalid timezone offset '{self.timezone}'")
+            return timezone(sign * timedelta(hours=hours, minutes=minutes))
         if ZoneInfo is None:
             raise ConfigError(
                 "Configured 'settings.timezone' requires Python 3.9+ zoneinfo module"
             )
         try:
-            return ZoneInfo(self.timezone)
+            return ZoneInfo(tz_str)
         except Exception as exc:
             raise ConfigError(f"Invalid timezone '{self.timezone}': {exc}") from exc
 

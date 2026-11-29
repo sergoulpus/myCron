@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-11-29
+
+### Changed
+- **Consistent `settings.timezone` across all logs & processes**:
+  - `LocalFileSink` (`logs/scheduler-YYYY-MM-DD.log` and `logs/jobs/<job>/YYYY-MM-DD.log`) now formats timestamps and performs daily log rollover in the configured `settings.timezone`.
+  - `myCronBootstrap.sh` reads `"timezone"` from `config.jsonc` and exports `TZ` so `logs/bootstrap-YYYY-MM.log` matches `settings.timezone`.
+  - `mycron.py` propagates `settings.timezone` to `os.environ["TZ"]` (and `time.tzset()` on POSIX) so child commands and scripts inherit the configured timezone unless overridden.
+  - Added fixed offset (`+02:00`, `-05:00`) and `"UTC"` fallback support in `SettingsConfig.get_tzinfo()`.
+- Added `log` as a CLI alias for `logs` (`./mycron.py log <job_id>`), and hid internal `_worker` from CLI subcommand usage lists.
+
 ## [2.0.0] - 2026-11-29
 
 ### Added

@@ -11,14 +11,14 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
-from mycron.config import ConfigError, load_config, strip_jsonc  # noqa: E402
+from mycron.config import ConfigError, SettingsConfig, load_config, strip_jsonc  # noqa: E402
 from mycron.heartbeat import maybe_send_heartbeat  # noqa: E402
 from mycron.locks import JobLock, probe_locked  # noqa: E402
 from mycron.runner import execute_job, resolve_python_interpreter  # noqa: E402
@@ -599,6 +599,70 @@ class TestRunnersLocksAndSinks(unittest.TestCase):
 
 
 class TestHtmlSnippetAndLineEndings(unittest.TestCase):
+    def test_file_sink_respects_configured_timezone_for_timestamps_and_rollover(self) -> None:
+        self.assertEqual(
+            SettingsConfig(timezone="+02:00").get_tzinfo(),
+            timezone(timedelta(hours=2)),
+        )
+        utc_ts = datetime(2026, 11, 29, 22, 30, 0, tzinfo=timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            plus5 = LocalFileSink(tmp_path / "logs_p5", tz=timezone(timedelta(hours=5)))
+            minus7 = LocalFileSink(tmp_path / "logs_m7", tz=timezone(timedelta(hours=-7)))
+            ev = JobEvent(
+                event_type="ok",
+                job_id="tz_job",
+                job_type="command",
+                schedule="* * * * *",
+                trigger="cron",
+                started_at=utc_ts,
+                finished_at=utc_ts,
+                duration_ms=10,
+                attempts=1,
+                max_attempts=1,
+                exit_code=0,
+                error_message="",
+                output="hello tz",
+            )
+            plus5.send(ev)
+            minus7.send(ev)
+
+            p5_file = tmp_path / "logs_p5" / "jobs" / "tz_job" / "2026-11-30.log"
+            m7_file = tmp_path / "logs_m7" / "jobs" / "tz_job" / "2026-11-29.log"
+            self.assertTrue(p5_file.is_file())
+            self.assertTrue(m7_file.is_file())
+            self.assertIn("[2026-11-30 03:30:00]", p5_file.read_text(encoding="utf-8"))
+            self.assertIn("[2026-11-29 15:30:00]", m7_file.read_text(encoding="utf-8"))
+
+    def test_log_alias_and_hidden_worker_subcommand(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "config.jsonc").write_text(
+                '{"settings": {"timezone": "+02:00"}, "jobs": {"j1": {"schedule": "* * * * *", "command": "echo ok"}}}',
+                encoding="utf-8",
+            )
+            job_log_dir = tmp_path / "logs" / "jobs" / "j1"
+            job_log_dir.mkdir(parents=True)
+            (job_log_dir / "2026-11-29.log").write_text("line1\nline2\n", encoding="utf-8")
+
+            res_ok = subprocess.run(
+                [sys.executable, str(ROOT_DIR / "mycron.py"), "--config", str(tmp_path / "config.jsonc"), "log", "j1"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_ok.returncode, 0, msg=res_ok.stderr)
+            self.assertIn("line2", res_ok.stdout)
+
+            res_bad = subprocess.run(
+                [sys.executable, str(ROOT_DIR / "mycron.py"), "--config", str(tmp_path / "config.jsonc"), "bogus"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(res_bad.returncode, 0)
+            self.assertNotIn("_worker", res_bad.stderr)
+
     def test_clean_output_snippet_strips_html_and_escapes_backticks(self) -> None:
         raw = "<div><strong>[INIT]</strong> Hello &amp; ```code```</div><div>Done</div>"
         cleaned = clean_output_snippet(raw, 200)

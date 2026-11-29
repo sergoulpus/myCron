@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -17,9 +18,12 @@ else:
 class JobLock:
     """Non-blocking per-job lock using fcntl.flock (POSIX) or msvcrt.locking (Windows)."""
 
-    def __init__(self, lock_dir: Path, job_id: str) -> None:
+    def __init__(
+        self, lock_dir: Path, job_id: str, tz: Optional[Any] = None
+    ) -> None:
         self.lock_dir = lock_dir
         self.job_id = job_id
+        self.tz = tz
         self.lock_path = lock_dir / f"{job_id}.lock"
         self.meta_path = lock_dir / f"{job_id}.meta"
         self._fd: Optional[Any] = None
@@ -51,9 +55,14 @@ class JobLock:
         return True
 
     def _write_meta(self) -> None:
+        started_str = (
+            datetime.now(self.tz).strftime("%Y-%m-%dT%H:%M:%S%z")
+            if self.tz is not None
+            else time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        )
         payload = {
             "pid": os.getpid(),
-            "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "started_at": started_str,
         }
         try:
             self.meta_path.write_text(json.dumps(payload), encoding="utf-8")
