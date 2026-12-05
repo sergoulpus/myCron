@@ -1,5 +1,7 @@
 {
-    // Global scheduler settings
+    // Global scheduler settings.
+    // Tip: Override settings/targets locally in gitignored `config.local.jsonc`
+    // so `git pull` updates never conflict with your server configuration.
     "settings": {
         // Optional IANA timezone (e.g., "Europe/Tallinn"). Omit or null for server local time.
         "timezone": null,
@@ -43,45 +45,8 @@
             "include_output": true,
             "max_output_chars": 600
         }
-    },
-
-    // Define your scheduled jobs below. Enable each job by setting "enabled": true.
-    "jobs": {
-        "example_http": {
-            "enabled": false,
-            "description": "Example HTTP endpoint check with Basic Auth and output assertions",
-            "schedule": "*/5 * * * *",
-            "url": "https://${API_USER:-user}:${API_PASS:-pass}@example.com/cron-endpoint",
-            "method": "GET",
-            "timeout_sec": 30,
-            "jitter_sec": 5,
-            "retries": 2,
-            "retry_delay_sec": 5,
-            "expect_contains": ["[DONE]"],
-            "fail_if_contains": ["Fatal error", "[ERROR]"]
-        },
-        "example_python": {
-            "enabled": false,
-            "description": "Example Python script running inside a dedicated virtualenv",
-            "schedule": "*/15 * * * *",
-            "python": "~/scripts/worker.py",
-            "venv": "~/.virtualenv/myapp",
-            "args": ["--batch", "50"],
-            // Optional "cwd" defaults to the script's own directory if omitted
-            "env": {
-                "APP_ENV": "production"
-            },
-            "timeout_sec": 300,
-            "retries": 1,
-            "retry_delay_sec": 10
-        },
-        "example_command": {
-            "enabled": false,
-            "description": "Example shell command job",
-            "schedule": "0 4 * * *",
-            "command": "echo myCron CLI OK",
-            "cwd": ".",
-            "timeout_sec": 60
-        }
     }
+
+    // Jobs are loaded automatically from `jobs.jsonc` and `jobs.d/*.jsonc`.
+    // Copy `jobs.example.jsonc` -> `jobs.jsonc` to define your scheduled jobs.
 }

@@ -80,10 +80,12 @@ python3 --version   # Requires Python 3.8+
 
 If your host puts `python3` in a non-standard location (e.g., `/usr/local/bin/python3` or `/opt/alt/python311/bin/python3`), either edit `PYTHON=` in `myCronBootstrap.sh` or pass `PYTHON=/path/to/python3` in your cron command.
 
-### 3. Configure `config.jsonc` and `.env`
+### 3. Configure Settings, Secrets, and Jobs
 
+- Copy `jobs.example.jsonc` to `jobs.jsonc` (`cp jobs.example.jsonc jobs.jsonc`) and define your jobs — or split them into multiple files inside `jobs.d/*.jsonc`.
+- Optionally create `config.local.jsonc` to override `settings` (like `"timezone": "Europe/Tallinn"`), `heartbeat`, or `targets` without modifying tracked files.
 - Edit `.env` to add any API passwords, Discord webhook URLs, or heartbeat URLs.
-- Edit `config.jsonc` to define your jobs and set `"enabled": true` on the ones you want active.
+- Both `config.local.jsonc`, `jobs.jsonc`, `jobs.d/*.jsonc`, and `.env` are gitignored so `git pull` updates never conflict with your live server setup.
 
 Validate before enabling cron:
 

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-05
+
+### Added
+- **Split Jobs & Settings Configuration**:
+  - Jobs can now live in gitignored `jobs.jsonc` and/or modular `jobs.d/*.jsonc` files (accepting either `{"jobs": {...}}` or direct `{job_id: {...}}` maps), while inline `"jobs"` in `config.jsonc` remains supported for backwards compatibility.
+  - Added gitignored `config.local.jsonc` support, deep-merged over `config.jsonc` for server-specific `settings`, `heartbeat`, and `targets` overrides so `git pull` updates never conflict with live server configs.
+  - Added `jobs.example.jsonc` with verbose inline documentation and examples for `url`, `python`, and `command` jobs.
+  - `validate` now lists all loaded override and job files.
+
+### Changed
+- `myCronBootstrap.sh` now checks `config.local.jsonc` then `config.jsonc` for `"timezone"` and always overrides `TZ` (so manual SSH runs on hosts that default `TZ=UTC` also log in the configured timezone).
+
 ## [2.0.1] - 2026-11-29
 
 ### Changed

@@ -1,0 +1,123 @@
+{
+    // =========================================================================
+    // myCron Job Declarations (Example Template)
+    // =========================================================================
+    //
+    // HOW TO USE THIS FILE:
+    //   1. Copy this file to `jobs.jsonc`:
+    //        cp jobs.example.jsonc jobs.jsonc
+    //      (Or split jobs into multiple files under `jobs.d/*.jsonc`.)
+    //   2. Both `jobs.jsonc` and `jobs.d/*.jsonc` are gitignored, so `git pull`
+    //      will NEVER overwrite or conflict with your live server jobs.
+    //   3. Put passwords, API keys, and webhook URLs in `.env` and reference
+    //      them here as ${VAR_NAME} or ${VAR_NAME:-default_value}.
+    //   4. Validate & test over SSH before waiting for cron:
+    //        ./mycron.py validate
+    //        ./mycron.py run <job_id>
+    //        ./mycron.py list
+    //
+    // CRON SCHEDULE FORMAT ("schedule"):
+    //   Standard 5-field POSIX cron: "min hour dom month dow"
+    //     ┌───────────── minute (0 - 59)
+    //     │ ┌───────────── hour (0 - 23)
+    //     │ │ ┌───────────── day of month (1 - 31)
+    //     │ │ │ ┌───────────── month (1 - 12, or JAN-DEC)
+    //     │ │ │ │ ┌───────────── day of week (0 - 7, Sun=0 or 7, or SUN-SAT)
+    //     * * * * *
+    //   Examples:
+    //     "*/5 * * * *"    Every 5 minutes (:00, :05, :10, ...)
+    //     "0 * * * *"      Every hour at :00 (or "@hourly")
+    //     "30 3 * * 1-5"   Weekdays at 03:30
+    //     "0 4 * * *"      Daily at 04:00 (or "@daily" at 00:00)
+    //     "0 0 1 * *"      First day of each month at 00:00 (or "@monthly")
+    //
+    // JOB ID RULES:
+    //   Each key under "jobs" (e.g. "price_sync") is the job's unique ID.
+    //   Allowed characters: letters, digits, underscore (_), hyphen (-), dot (.).
+    //   Each job MUST define "schedule" and EXACTLY ONE action key:
+    //     - "url"     (HTTP/HTTPS request)
+    //     - "python"  (Python script, with optional "venv")
+    //     - "command" (Shell command string or argv list)
+    //
+    // COMMON OPTIONAL FIELDS FOR EVERY JOB:
+    //   "enabled": true|false           // Default: true. Set false to pause a job.
+    //   "description": "..."            // Human-readable note shown in docs/config.
+    //   "timeout_sec": 60               // Hard kill timeout (defaults to settings.default_timeout_sec).
+    //   "jitter_sec": 0                 // Random 0..N second delay in worker before running (smooths API spikes).
+    //   "retries": 0                    // Retry count on error/timeout before alerting (0 = no retries).
+    //   "retry_delay_sec": 5            // Seconds to wait between retry attempts.
+    //   "expect_contains": ["..."]      // String or list of strings REQUIRED in output for status=ok.
+    //   "fail_if_contains": ["..."]     // String or list of strings that FAIL the job even if HTTP 200 / exit 0.
+    //   "targets": ["discord_alerts"]   // Optional target whitelist. Omit = all enabled targets. [] = local logs only.
+    // =========================================================================
+
+    "jobs": {
+        // ---------------------------------------------------------------------
+        // 1. HTTP / URL JOB EXAMPLE
+        // ---------------------------------------------------------------------
+        // Useful for web endpoints, PHP cron scripts, or health checks.
+        // - Embedded user:pass@host is automatically converted into an
+        //   "Authorization: Basic ..." header.
+        // - Optional HTTP fields:
+        //     "method": "GET"             // GET, POST, PUT, etc. (default: "GET")
+        //     "headers": {"X-Key": "..."} // Custom request headers
+        //     "body": "{\"ping\":1}"      // Optional request body for POST/PUT
+        //     "expect_status": [200, 204] // Allowed HTTP codes (default: 200..299)
+        "example_http": {
+            "enabled": false,
+            "description": "Example HTTP endpoint check with Basic Auth, retries, and output assertions",
+            "schedule": "*/5 * * * *",
+            "url": "https://${API_USER:-user}:${API_PASS:-pass}@example.com/cron-endpoint",
+            "method": "GET",
+            "timeout_sec": 30,
+            "jitter_sec": 5,
+            "retries": 2,
+            "retry_delay_sec": 5,
+            "expect_contains": ["[DONE]"],
+            "fail_if_contains": ["Fatal error", "[ERROR]"]
+        },
+
+        // ---------------------------------------------------------------------
+        // 2. PYTHON SCRIPT JOB EXAMPLE
+        // ---------------------------------------------------------------------
+        // Runs a .py script directly via subprocess (no web server timeout!).
+        // - "python": Path to the .py file (~ and relative paths supported).
+        // - "venv":   Optional path to a virtualenv root (e.g. "~/.virtualenv/myapp"
+        //             or "~/project/.venv") or direct python3 binary. If omitted,
+        //             uses the same Python interpreter that runs mycron.py.
+        // - "args":   Optional CLI arguments as a list (["--days", "7"]) or string.
+        // - "cwd":    Optional working directory. Defaults to the script's own folder!
+        // - "env":    Optional extra environment variables (PYTHONUNBUFFERED=1 is set automatically).
+        "example_python": {
+            "enabled": false,
+            "description": "Example Python script running inside a dedicated virtualenv",
+            "schedule": "*/15 * * * *",
+            "python": "~/scripts/worker.py",
+            "venv": "~/.virtualenv/myapp",
+            "args": ["--batch", "50"],
+            "env": {
+                "APP_ENV": "production"
+            },
+            "timeout_sec": 300,
+            "retries": 1,
+            "retry_delay_sec": 10
+        },
+
+        // ---------------------------------------------------------------------
+        // 3. SHELL COMMAND JOB EXAMPLE
+        // ---------------------------------------------------------------------
+        // Runs an arbitrary CLI command or bash pipeline.
+        // - "command": String (executed via /bin/bash -c on Linux) or list of strings
+        //              (["/usr/bin/rsync", "-az", ...], executed without shell).
+        // - "cwd":     Optional working directory (defaults to myCron's folder).
+        // - "env":     Optional extra environment variables.
+        "example_command": {
+            "enabled": false,
+            "description": "Example shell command job",
+            "schedule": "0 4 * * *",
+            "command": "echo myCron CLI OK",
+            "cwd": ".",
+            "timeout_sec": 60
+        }
+    }
+}

@@ -562,6 +562,9 @@ def cmd_test_target(config: AppConfig, target_name: Optional[str]) -> int:
 
 def cmd_validate(config: AppConfig, warnings: List[str]) -> int:
     print(f"Config OK: {config.config_path}")
+    if len(config.loaded_files) > 1:
+        extra = ", ".join(str(p.relative_to(config.base_dir)) if p.is_relative_to(config.base_dir) else str(p) for p in config.loaded_files[1:])
+        print(f"  Loaded:  {extra}")
     print(
         f"  Jobs: {len(config.jobs)} total "
         f"({sum(1 for j in config.jobs.values() if j.enabled)} enabled)"

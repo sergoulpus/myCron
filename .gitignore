@@ -1,3 +1,9 @@
+# Local server overrides and job definitions (kept out of Git)
+config.local.jsonc
+jobs.jsonc
+jobs.d/*.jsonc
+jobs.d/*.json
+
 # Local secrets and legacy migration reference
 jobs.legacy.json
 *.legacy.*

@@ -6,12 +6,15 @@ set -u
 
 BASEDIR="$(cd "$(dirname "$0")" && pwd)"
 
-if [ -z "${TZ:-}" ] && [ -f "$BASEDIR/config.jsonc" ]; then
-    TZ_CFG="$(sed -n 's/^[[:space:]]*"timezone"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$BASEDIR/config.jsonc" | head -n 1)"
-    if [ -n "$TZ_CFG" ]; then
-        export TZ="$TZ_CFG"
+for TZ_FILE in "$BASEDIR/config.local.jsonc" "$BASEDIR/config.jsonc"; do
+    if [ -f "$TZ_FILE" ]; then
+        TZ_CFG="$(sed -n 's/^[[:space:]]*"timezone"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TZ_FILE" | head -n 1)"
+        if [ -n "$TZ_CFG" ]; then
+            export TZ="$TZ_CFG"
+            break
+        fi
     fi
-fi
+done
 
 LOGDIR="$BASEDIR/logs"
 LOGFILE="$LOGDIR/bootstrap-$(date +"%Y-%m").log"

@@ -6,7 +6,7 @@ Ideas and enhancements tracked for future versions of `myCron` while preserving 
 
 ## Configuration & Deployment (Next Up)
 
-- [ ] **Separate Jobs & Settings Config Files**: Split job definitions (`jobs.jsonc` / `jobs.d/*.jsonc`) from core scheduler, heartbeat, and notification target settings (`config.jsonc`), with gitignored local/server configs (`config.local.jsonc` / `jobs.jsonc`) so `git pull` updates never conflict with live server jobs.
+- [x] **Separate Jobs & Settings Config Files**: Split job definitions (`jobs.jsonc` / `jobs.d/*.jsonc`) from core scheduler, heartbeat, and notification target settings (`config.jsonc`), with gitignored local/server configs (`config.local.jsonc` / `jobs.jsonc`) so `git pull` updates never conflict with live server jobs.
 
 ## Notification & Logging Sinks (`mycron/sinks/`)
 

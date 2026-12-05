@@ -94,6 +94,61 @@ class TestConfigAndJsonc(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_config(tmp_path / "config.jsonc")
 
+    def test_split_config_local_override_jobs_file_and_jobs_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "config.jsonc").write_text(
+                (ROOT_DIR / "config.jsonc").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (tmp_path / "config.local.jsonc").write_text(
+                """
+                {
+                    "settings": {"timezone": "+02:00"},
+                    "targets": {
+                        "discord_alerts": {
+                            "enabled": true,
+                            "webhook_url": "https://example.com/hook"
+                        }
+                    }
+                }
+                """,
+                encoding="utf-8",
+            )
+            (tmp_path / "jobs.jsonc").write_text(
+                (ROOT_DIR / "jobs.example.jsonc").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            jobs_d = tmp_path / "jobs.d"
+            jobs_d.mkdir()
+            (jobs_d / "extra.jsonc").write_text(
+                """
+                {
+                    "direct_job": {
+                        "enabled": true,
+                        "schedule": "*/10 * * * *",
+                        "command": "echo hi"
+                    }
+                }
+                """,
+                encoding="utf-8",
+            )
+            cfg, _ = load_config(tmp_path / "config.jsonc")
+            self.assertEqual(cfg.settings.timezone, "+02:00")
+            self.assertTrue(cfg.targets["discord_alerts"].enabled)
+            self.assertIn("example_http", cfg.jobs)
+            self.assertIn("example_python", cfg.jobs)
+            self.assertIn("example_command", cfg.jobs)
+            self.assertIn("direct_job", cfg.jobs)
+
+            # Duplicate job_id across jobs.d must raise ConfigError
+            (jobs_d / "dup.jsonc").write_text(
+                '{"direct_job": {"schedule": "* * * * *", "command": "echo dup"}}',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError):
+                load_config(tmp_path / "config.jsonc")
+
 
 class TestCronSchedule(unittest.TestCase):
     def test_exact_minute_boundaries_no_off_by_one(self) -> None:
@@ -675,6 +730,7 @@ class TestHtmlSnippetAndLineEndings(unittest.TestCase):
             ROOT_DIR / "myCronBootstrap.sh",
             ROOT_DIR / "mycron.py",
             ROOT_DIR / "config.jsonc",
+            ROOT_DIR / "jobs.example.jsonc",
             ROOT_DIR / ".gitignore",
             ROOT_DIR / ".gitattributes",
             ROOT_DIR / ".env.example",

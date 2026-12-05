@@ -233,12 +233,47 @@ class AppConfig:
     targets: Dict[str, TargetConfig]
     jobs: Dict[str, JobConfig]
     env_map: Dict[str, str]
+    loaded_files: List[Path] = field(default_factory=list)
+
+
+def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Recursively merge override dict onto base dict (returns new dict)."""
+    merged: Dict[str, Any] = dict(base)
+    for key, val in override.items():
+        if key in merged and isinstance(merged[key], dict) and isinstance(val, dict):
+            merged[key] = _deep_merge(merged[key], val)
+        else:
+            merged[key] = val
+    return merged
+
+
+def _read_jsonc_object(path: Path) -> Dict[str, Any]:
+    raw_text = path.read_text(encoding="utf-8")
+    try:
+        data = json.loads(strip_jsonc(raw_text))
+    except json.JSONDecodeError as exc:
+        raise ConfigError(f"Invalid JSONC in {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"Top-level content in {path} must be a JSON object")
+    return data
+
+
+def _extract_jobs_map(data: Dict[str, Any], source: Path) -> Dict[str, Any]:
+    """Support both {'jobs': {...}} wrapper and direct {job_id: {...}} format."""
+    if "jobs" in data:
+        jobs_obj = data["jobs"]
+        if jobs_obj is None:
+            return {}
+        if not isinstance(jobs_obj, dict):
+            raise ConfigError(f"'jobs' in {source} must be an object")
+        return dict(jobs_obj)
+    return dict(data)
 
 
 def load_config(
     config_path: Path, env_path: Optional[Path] = None
 ) -> Tuple[AppConfig, List[str]]:
-    """Load, interpolate, and validate config.jsonc along with .env secrets."""
+    """Load, merge, interpolate, and validate config.jsonc (+ local/jobs files) and .env."""
     resolved_config = config_path.resolve()
     base_dir = resolved_config.parent
     if env_path is None:
@@ -248,14 +283,14 @@ def load_config(
         raise ConfigError(f"Config file not found: {resolved_config}")
 
     env_map = load_dotenv(env_path)
-    raw_text = resolved_config.read_text(encoding="utf-8")
-    try:
-        raw_data = json.loads(strip_jsonc(raw_text))
-    except json.JSONDecodeError as exc:
-        raise ConfigError(f"Invalid JSONC in {resolved_config}: {exc}") from exc
+    loaded_files: List[Path] = [resolved_config]
+    raw_data = _read_jsonc_object(resolved_config)
 
-    if not isinstance(raw_data, dict):
-        raise ConfigError("Top-level config.jsonc must be a JSON object")
+    # Optional local settings/targets/heartbeat override (config.local.jsonc)
+    local_override = resolved_config.with_name("config.local.jsonc")
+    if local_override != resolved_config and local_override.is_file():
+        raw_data = _deep_merge(raw_data, _read_jsonc_object(local_override))
+        loaded_files.append(local_override)
 
     warnings: List[str] = []
 
@@ -362,10 +397,48 @@ def load_config(
             headers={str(k): str(v) for k, v in headers_raw.items()},
         )
 
-    # Jobs
-    raw_jobs = raw_data.get("jobs", {}) or {}
-    if not isinstance(raw_jobs, dict):
+    # Jobs: start with inline "jobs" in config.jsonc / config.local.jsonc (if any),
+    # then load jobs.jsonc and jobs.d/*.jsonc (or custom jobs_file / jobs_dir).
+    raw_jobs_inline = raw_data.get("jobs", {}) or {}
+    if not isinstance(raw_jobs_inline, dict):
         raise ConfigError("'jobs' must be an object")
+    raw_jobs: Dict[str, Any] = dict(raw_jobs_inline)
+
+    jobs_file_cfg = raw_data.get("jobs_file", "jobs.jsonc")
+    if jobs_file_cfg:
+        jobs_file_path = Path(str(jobs_file_cfg))
+        if not jobs_file_path.is_absolute():
+            jobs_file_path = base_dir / jobs_file_path
+        if jobs_file_path.is_file():
+            loaded_files.append(jobs_file_path)
+            for jid, jdef in _extract_jobs_map(
+                _read_jsonc_object(jobs_file_path), jobs_file_path
+            ).items():
+                if jid in raw_jobs:
+                    raise ConfigError(
+                        f"Duplicate job ID '{jid}' in {jobs_file_path}"
+                    )
+                raw_jobs[jid] = jdef
+
+    jobs_dir_cfg = raw_data.get("jobs_dir", "jobs.d")
+    if jobs_dir_cfg:
+        jobs_dir_path = Path(str(jobs_dir_cfg))
+        if not jobs_dir_path.is_absolute():
+            jobs_dir_path = base_dir / jobs_dir_path
+        if jobs_dir_path.is_dir():
+            for jf in sorted(
+                p
+                for p in jobs_dir_path.iterdir()
+                if p.is_file() and p.suffix in (".jsonc", ".json")
+            ):
+                loaded_files.append(jf)
+                for jid, jdef in _extract_jobs_map(
+                    _read_jsonc_object(jf), jf
+                ).items():
+                    if jid in raw_jobs:
+                        raise ConfigError(f"Duplicate job ID '{jid}' in {jf}")
+                    raw_jobs[jid] = jdef
+
     jobs: Dict[str, JobConfig] = {}
     for job_id, j_raw in raw_jobs.items():
         if not SAFE_ID_RE.match(job_id):
@@ -487,5 +560,6 @@ def load_config(
         targets=targets,
         jobs=jobs,
         env_map=env_map,
+        loaded_files=loaded_files,
     )
     return config, warnings
