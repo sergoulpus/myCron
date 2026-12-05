@@ -112,12 +112,49 @@
         // - "cwd":     Optional working directory (defaults to myCron's folder).
         // - "env":     Optional extra environment variables.
         "example_command": {
-            "enabled": false,
+            "enabled": true,
             "description": "Example shell command job",
-            "schedule": "0 4 * * *",
+            "schedule": "16 17 * * *",
             "command": "echo myCron CLI OK",
             "cwd": ".",
             "timeout_sec": 60
+        },
+
+        "vooluplaan_update": {
+            "enabled": true,
+            "description": "Vooluplaan data update",
+            "schedule": "15 3 * * *",
+            "command": "/data03/virt20648/domeenid/www.crew.ee/vooluplaan/analyzer_cli/vooluplaan_cronjob.sh",
+            "cwd": ".",
+            "timeout_sec": 60
+        },
+
+        "i_am_alive": {
+            "enabled": false,
+            "description": "Some kind of heartbeat ?????",
+            "schedule": "* * * * *",
+            "url": "https://bond:007@sergo.crew.ee/iamalive/?ping=2&src=myCron",
+            "method": "GET",
+            "timeout_sec": 30,
+            "jitter_sec": 5,
+            "retries": 2,
+            "retry_delay_sec": 5
+        },
+
+        "suwm_futures": {
+            "enabled": true,
+            "description": "SUWM futures collector (every 1 minute)",
+            "schedule": "* * * * *",
+            "python": "/data03/virt20648/domeenid/www.crew.ee/suwm/collect.py",
+            "venv": "/data03/virt20648/domeenid/www.crew.ee/suwm/.venv",
+            "args": ["--tool", "futures", "--cron"],
+            "cwd": "/data03/virt20648/domeenid/www.crew.ee/suwm",
+            "env": {
+                "TZ": "Europe/Tallinn"
+            },
+            "timeout_sec": 55,
+            // Optional: route a 1-min job only to alerts so a live-log Discord channel isn't spammed 1440x/day
+            "targets": ["discord_alerts"]
         }
     }
 }
