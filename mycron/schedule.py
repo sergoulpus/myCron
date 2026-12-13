@@ -176,13 +176,13 @@ class CronSchedule:
         """Return the earliest matching minute strictly after dt's minute."""
         tz = dt.tzinfo
         cursor = dt.replace(second=0, microsecond=0) + timedelta(minutes=1)
-        max_year = min(2099, cursor.year + 8)
+        max_year = self._sorted_years[-1]
 
         year = cursor.year
         while year <= max_year:
             if year not in self.years:
                 next_years = [y for y in self._sorted_years if y > year]
-                if not next_years or next_years[0] > max_year:
+                if not next_years:
                     break
                 year = next_years[0]
                 cursor = datetime(year, 1, 1, 0, 0, tzinfo=tz)

@@ -179,6 +179,13 @@ class TestCronSchedule(unittest.TestCase):
         with self.assertRaises(ValueError):
             CronSchedule("0 0 * * 7-2")
 
+    def test_next_run_searches_through_last_supported_year(self) -> None:
+        schedule = CronSchedule("0 0 1 1 * 2040,2099")
+        self.assertEqual(schedule.next_run_after(datetime(2026, 12, 13)), datetime(2040, 1, 1))
+        self.assertEqual(schedule.next_run_after(datetime(2040, 1, 1)), datetime(2099, 1, 1))
+        with self.assertRaises(ValueError):
+            schedule.next_run_after(datetime(2099, 1, 1))
+
     def test_macros_names_sunday_7_and_dom_dow_or(self) -> None:
         daily = CronSchedule("@daily")
         self.assertEqual(
