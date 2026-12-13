@@ -47,7 +47,6 @@ def _parse_token(
     min_val: int,
     max_val: int,
     names: Optional[Dict[str, int]] = None,
-    map_seven_to_zero: bool = False,
 ) -> int:
     low = token.strip().lower()
     if names and low in names:
@@ -56,8 +55,6 @@ def _parse_token(
         val = int(low)
     except ValueError as exc:
         raise ValueError(f"Invalid cron token '{token}'") from exc
-    if map_seven_to_zero and val == 7:
-        val = 0
     if val < min_val or val > max_val:
         raise ValueError(
             f"Cron value {val} out of range [{min_val}..{max_val}] in '{token}'"
@@ -75,6 +72,8 @@ def _parse_field(
     if not field_str:
         raise ValueError("Empty cron field")
 
+    # Accept an explicit 7 for Sunday, but keep wildcard steps within 0..6.
+    token_max = 7 if map_seven_to_zero else max_val
     result = set()
     for part in field_str.split(","):
         part = part.strip()
@@ -100,30 +99,21 @@ def _parse_field(
             bounds = part.split("-")
             if len(bounds) != 2:
                 raise ValueError(f"Invalid range '{part}'")
-            start = _parse_token(bounds[0], min_val, max_val, names, map_seven_to_zero)
-            end = _parse_token(bounds[1], min_val, max_val, names, map_seven_to_zero)
-            if map_seven_to_zero and bounds[1].strip() == "7" and end == 0:
-                # Support ranges like 1-7 or 5-7 where 7 means Sunday (0)
-                if start <= 6:
-                    for v in range(start, 7, step):
-                        result.add(v)
-                    if (7 - start) % step == 0:
-                        result.add(0)
-                    continue
+            start = _parse_token(bounds[0], min_val, token_max, names)
+            end = _parse_token(bounds[1], min_val, token_max, names)
             if start > end:
                 raise ValueError(f"Range start > end in '{part}'")
         else:
-            val = _parse_token(part, min_val, max_val, names, map_seven_to_zero)
-            if step == 1:
-                result.add(val)
-                continue
-            start, end = val, max_val
+            val = _parse_token(part, min_val, token_max, names)
+            start = val
+            end = val if step == 1 else max(val, max_val)
 
-        for v in range(start, end + 1, step):
-            if map_seven_to_zero and v == 7:
-                result.add(0)
-            else:
-                result.add(v)
+        result.update(range(start, end + 1, step))
+
+    # Normalize only after expanding ranges, so 7-7 stays a single day.
+    if map_seven_to_zero and 7 in result:
+        result.remove(7)
+        result.add(0)
 
     if not result:
         raise ValueError(f"Cron field '{field_str}' matched no values")
@@ -186,13 +176,13 @@ class CronSchedule:
         """Return the earliest matching minute strictly after dt's minute."""
         tz = dt.tzinfo
         cursor = dt.replace(second=0, microsecond=0) + timedelta(minutes=1)
-        max_year = min(2099, cursor.year + 8)
+        max_year = self._sorted_years[-1]
 
         year = cursor.year
         while year <= max_year:
             if year not in self.years:
                 next_years = [y for y in self._sorted_years if y > year]
-                if not next_years or next_years[0] > max_year:
+                if not next_years:
                     break
                 year = next_years[0]
                 cursor = datetime(year, 1, 1, 0, 0, tzinfo=tz)

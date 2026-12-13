@@ -168,6 +168,24 @@ class TestCronSchedule(unittest.TestCase):
             datetime(2026, 11, 29, 12, 5, 0),
         )
 
+    def test_sunday_alias_is_normalized_after_range_expansion(self) -> None:
+        sunday = datetime(2026, 12, 13)
+        schedule = CronSchedule("0 0 * * 7-7")
+        self.assertTrue(schedule.matches(sunday))
+        self.assertEqual(schedule.next_run_after(sunday), sunday + timedelta(days=7))
+        self.assertEqual(CronSchedule("0 0 * * 5-7").dows, {5, 6, 0})
+        self.assertEqual(CronSchedule("0 0 * * 1-7/2").dows, {1, 3, 5, 0})
+        self.assertEqual(CronSchedule("0 0 * * 0-6/2").dows, {0, 2, 4, 6})
+        with self.assertRaises(ValueError):
+            CronSchedule("0 0 * * 7-2")
+
+    def test_next_run_searches_through_last_supported_year(self) -> None:
+        schedule = CronSchedule("0 0 1 1 * 2040,2099")
+        self.assertEqual(schedule.next_run_after(datetime(2026, 12, 13)), datetime(2040, 1, 1))
+        self.assertEqual(schedule.next_run_after(datetime(2040, 1, 1)), datetime(2099, 1, 1))
+        with self.assertRaises(ValueError):
+            schedule.next_run_after(datetime(2099, 1, 1))
+
     def test_macros_names_sunday_7_and_dom_dow_or(self) -> None:
         daily = CronSchedule("@daily")
         self.assertEqual(
