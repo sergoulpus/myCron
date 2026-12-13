@@ -212,24 +212,27 @@ def cmd_tick(config: AppConfig) -> int:
         state = store.get_job_state(job.id)
         last_sched = state["last_scheduled_at"] if state else None
 
-        if last_sched is None:
-            if job.cron.matches(now_min):
-                is_due = True
-            else:
+        # A new job matching this minute is due even if this is its last run.
+        if last_sched is not None or not job.cron.matches(now_min):
+            baseline = (
+                now_min if last_sched is None
+                else datetime.fromtimestamp(int(last_sched), tz=tz)
+            )
+            try:
+                next_due = job.cron.next_run_after(baseline)
+            except ValueError as exc:
+                file_sink.write_scheduler_line("WARN", f"Skipping job '{job.id}': {exc}")
+                continue
+
+            if last_sched is None:
                 store.mark_dispatched(job.id, now_min_ts)
                 file_sink.write_scheduler_line(
                     "INFO",
                     f"Initialized baseline for new job '{job.id}'; next due at "
-                    f"{job.cron.next_run_after(now_min).isoformat()}",
+                    f"{next_due.isoformat()}",
                 )
-                is_due = False
-        else:
-            last_dt = datetime.fromtimestamp(int(last_sched), tz=tz)
-            next_due = job.cron.next_run_after(last_dt)
-            is_due = now_min >= next_due
-
-        if not is_due:
-            continue
+            if now_min < next_due:
+                continue
 
         locked, meta = probe_locked(locks_dir, job.id)
         if locked:
@@ -418,11 +421,12 @@ def cmd_list(config: AppConfig) -> int:
             if st.get("last_duration_ms") is not None:
                 dur = f"{st['last_duration_ms']}ms"
 
-        next_dt = (
-            job.cron.next_run_after(now_min).strftime("%m-%d %H:%M")
-            if job.enabled
-            else "-"
-        )
+        next_dt = "-"
+        if job.enabled:
+            try:
+                next_dt = job.cron.next_run_after(now_min).strftime("%m-%d %H:%M")
+            except ValueError:
+                next_dt = "No match"
         locked, meta = probe_locked(locks_dir, job.id)
         lock_str = (
             f"PID {meta['pid']}" if locked and meta and "pid" in meta else (
