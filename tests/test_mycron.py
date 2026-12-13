@@ -596,6 +596,40 @@ class TestRunnersLocksAndSinks(unittest.TestCase):
             )
             self.assertEqual(self.mock_state.heartbeat_hits, 2)
 
+    def test_expired_schedules_do_not_block_other_jobs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / "config.jsonc"
+            expired = {"schedule": "0 0 1 1 * 2000", "command": "echo expired"}
+            jobs = {
+                "expired_new": expired,
+                "expired_existing": expired,
+                "later": {"schedule": "@hourly", "command": "echo later"},
+            }
+            config.write_text(json.dumps({"jobs": jobs}), encoding="utf-8")
+            store = StateStore(root / "data" / "mycron.db")
+            previous = int(time.time()) - 60
+            store.mark_dispatched("expired_existing", previous)
+            cli = [sys.executable, str(ROOT_DIR / "mycron.py"), "--config", str(config)]
+
+            # Hold the lock so a due job records a skip without spawning a worker.
+            store.mark_dispatched("later", previous - 7200)
+            lock = JobLock(root / "data" / "locks", "later")
+            self.assertTrue(lock.try_acquire())
+            try:
+                tick = subprocess.run(cli + ["tick"], capture_output=True, text=True, timeout=5)
+            finally:
+                lock.release()
+            self.assertEqual(tick.returncode, 0, tick.stderr)
+            self.assertIsNone(store.get_job_state("expired_new"))
+            self.assertEqual(store.get_job_state("expired_existing")["last_scheduled_at"], previous)
+            self.assertEqual(store.get_job_state("later")["last_status"], "skipped")
+
+            listing = subprocess.run(cli + ["list"], capture_output=True, text=True, timeout=5)
+            self.assertEqual(listing.returncode, 0, listing.stderr)
+            self.assertEqual(listing.stdout.count("No match"), 2)
+            self.assertIn("later", listing.stdout)
+
     def test_detached_tick_to_worker_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
