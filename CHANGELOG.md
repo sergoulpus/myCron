@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] - 2026-12-13
+
+### Fixed
+- **Expired & unreachable cron schedules no longer block `tick` or `list`** ([#1](https://github.com/sergoulpus/myCron/pull/1)):
+  - `mycron.py tick` now catches `ValueError` when a job schedule has no future match, logs a `WARN` line to the scheduler log without altering the job's stored state, and continues evaluating subsequent jobs, daily maintenance, and heartbeats.
+  - New jobs matching the current minute still dispatch even when that minute is their final scheduled run.
+  - `mycron.py list` now shows `No match` in the `NEXT RUN` column instead of aborting.
+- **Weekday Sunday (`7`) range normalization** ([#2](https://github.com/sergoulpus/myCron/pull/2)):
+  - `CronSchedule` now normalizes day-of-week `7` to `0` (Sunday) *after* expanding ranges and steps, so `7-7` matches only Sunday (instead of all 7 days), stepped ranges like `1-7/2` preserve Sunday, and invalid descending ranges like `7-2` raise `ValueError`.
+- **Long-term 6-field cron schedule lookup up to 2099** ([#2](https://github.com/sergoulpus/myCron/pull/2)):
+  - `CronSchedule.next_run_after()` now searches through the schedule's last allowed year (`<= 2099`) rather than stopping 8 years ahead.
+
 ## [2.1.0] - 2026-12-05
 
 ### Added
